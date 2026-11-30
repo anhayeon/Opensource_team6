@@ -1,5 +1,5 @@
 import numpy as np
-
+from PIL import Image
 
 def simulate_colorblindness(image_data: object, colorblind_type: str) -> object:
     """선택한 색각 이상 유형(적색맹, 녹색맹, 청색맹)에서 어떻게 보이는지 시뮬레이션합니다.
@@ -21,38 +21,60 @@ def simulate_colorblindness(image_data: object, colorblind_type: str) -> object:
 
 
 
+
 def preserve_details(original_data: object, corrected_data: object) -> object:
-    """원본 이미지의 밝기와 세부 정보를 보정 이미지에 반영합니다.
+    """원본 이미지의 명암, 윤곽선, 질감 정보를 보정 이미지에 합성합니다.
 
     Args:
-        original_data (object): 보정 전 원본 이미지 데이터.
-        corrected_data (object): 색상 보정이 적용된 이미지 데이터.
+        original_data (object): 보정 전 원본 RGB 이미지 데이터.
+        corrected_data (object): 색상 보정이 적용된 RGB 이미지 데이터.
 
     Returns:
-        object: 원본의 밝기 차이를 반영한 RGB 이미지 배열.
+        object: 원본의 밝기 및 명암 디테일과 보정된 색상 정보를
+            결합한 RGB 이미지 데이터 (NumPy Array, uint8).
+
+    Raises:
+        ValueError: 두 이미지의 크기가 다르거나 RGB 형식이 아닐 때 발생.
+        TypeError: 이미지 데이터가 uint8 형식이 아닐 때 발생.
+
     Examples:
         >>> final_img = preserve_details(original_img, corrected_img)
     """
+
+    # 1. 원본과 보정 이미지를 NumPy 배열로 변환
     original = np.asarray(original_data)
     corrected = np.asarray(corrected_data)
 
+    # 2. 두 이미지의 크기가 동일한지 검사
     if original.shape != corrected.shape:
         raise ValueError("원본과 보정 이미지의 크기가 같아야 합니다.")
 
+    # 3. RGB 이미지 형식인지 검사
     if original.ndim != 3 or original.shape[2] != 3:
         raise ValueError("RGB 이미지 데이터가 필요합니다.")
 
-    original = original.astype(np.float32)
-    corrected = corrected.astype(np.float32)
+    # 4. 데이터 형식 검사
+    if original.dtype != np.uint8 or corrected.dtype != np.uint8:
+        raise TypeError("이미지 데이터는 uint8 형식이어야 합니다.")
 
-    weights = np.array([0.2126, 0.7152, 0.0722])
+    # 5. RGB 이미지를 YCbCr 색 공간으로 변환
+    original_ycbcr = Image.fromarray(original).convert("YCbCr")
+    corrected_ycbcr = Image.fromarray(corrected).convert("YCbCr")
 
-    original_luma = np.sum(original * weights, axis=2, keepdims=True)
-    corrected_luma = np.sum(corrected * weights, axis=2, keepdims=True)
+    # 6. 원본 이미지에서 밝기 채널 추출
+    y, _, _ = original_ycbcr.split()
 
-    result = corrected + (original_luma - corrected_luma)
+    # 7. 보정 이미지에서 색차 채널 추출
+    _, cb, cr = corrected_ycbcr.split()
 
-    return np.clip(np.rint(result), 0, 255).astype(np.uint8)
+    # 8. 원본 밝기와 보정 색상 합성
+    merged = Image.merge("YCbCr", (y, cb, cr))
+
+    # 9. 최종 RGB 이미지 배열 반환
+    result = merged.convert("RGB")
+
+    return np.array(result, dtype=np.uint8)
+
 
 
 
