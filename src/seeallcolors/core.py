@@ -1,20 +1,72 @@
+import numpy as np
+from PIL import Image
+
+
 def simulate_colorblindness(image_data: object, colorblind_type: str) -> object:
     """선택한 색각 이상 유형(적색맹, 녹색맹, 청색맹)에서 어떻게 보이는지 시뮬레이션합니다.
 
     Args:
         image_data (object): 원본 이미지 데이터 객체.
-        colorblind_type (str): 색각 이상 종류 ('protanopia', 'deuteranopia','tritanopia').
+        colorblind_type (str): 색각 이상 종류 ('protanopia', 'deuteranopia', 'tritanopia').
 
     Returns:
-        object: 선택한 색각 이상 시각조건으로 렌더링된 시뮬레이션 이미지 데이터.
+        object: 선택한 색각 이상 시각 조건으로 렌더링된 시뮬레이션 이미지 데이터.
 
     Raises:
-        ValueError: 올바르지 않은 색각이상 종류가 입력되었을 때 발생.
+        ValueError: 올바르지 않은 색각 이상 종류가 입력되었을 때 발생.
 
     Examples:
         >>> sim_img = simulate_colorblindness(img, "protanopia")
     """
-    raise NotImplementedError
+    type_aliases = {
+        "protanopia": "protanopia",
+        "적색맹": "protanopia",
+        "deuteranopia": "deuteranopia",
+        "녹색맹": "deuteranopia",
+        "tritanopia": "tritanopia",
+        "청색맹": "tritanopia",
+    }
+
+    matrices = {
+        "protanopia": np.array([
+            [0.567, 0.433, 0.000],
+            [0.558, 0.442, 0.000],
+            [0.000, 0.242, 0.758],
+        ], dtype=np.float32),
+        "deuteranopia": np.array([
+            [0.625, 0.375, 0.000],
+            [0.700, 0.300, 0.000],
+            [0.000, 0.300, 0.700],
+        ], dtype=np.float32),
+        "tritanopia": np.array([
+            [0.950, 0.050, 0.000],
+            [0.000, 0.433, 0.567],
+            [0.000, 0.475, 0.525],
+        ], dtype=np.float32),
+    }
+
+    if not isinstance(colorblind_type, str):
+        raise ValueError("colorblind_type은 문자열이어야 합니다.")
+
+    normalized_type = type_aliases.get(colorblind_type.strip().lower())
+    if normalized_type is None:
+        raise ValueError(
+            f"지원하지 않는 색각 이상 유형입니다: '{colorblind_type}'. "
+            "'protanopia'(적색맹), 'deuteranopia'(녹색맹), 'tritanopia'(청색맹) 중 하나를 입력하세요."
+        )
+
+    is_pil = isinstance(image_data, Image.Image)
+    arr = np.asarray(image_data.convert("RGB") if is_pil else image_data, dtype=np.float32)
+
+    if arr.ndim != 3 or arr.shape[2] < 3:
+        raise ValueError("입력 이미지는 3채널 RGB 형식(H, W, 3)이어야 합니다.")
+
+    rgb = arr[..., :3]
+    simulated = np.clip(rgb @ matrices[normalized_type].T, 0, 255).astype(np.uint8)
+
+    if is_pil:
+        return Image.fromarray(simulated)
+    return simulated
 
 
 
