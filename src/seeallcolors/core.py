@@ -76,22 +76,91 @@ def save_corrected_image(image_data: object, output_path: str) -> bool:
     raise NotImplementedError
 
 
-def correct_colors(simulated_data: object, colorblind_type: str) -> object:
-    """구분하기 어려운 색 차이를 해당 유형이 인식할 수 있는 색 영역으로 이동 및 재배치합니다.
+import numpy as np
+
+# 색각 이상 사용자가 잃는 채널의 오차(error)를, 그 사용자가 볼 수 있는 색 축으로 옮기는 행렬.
+#   적색맹: 빨강 오차 -> 빨강 +0.7배, 파랑 -1.0배   (파랑-노랑 축으로 이동)
+#   녹색맹: 초록 오차 -> 빨강 -0.5배, 파랑 +0.7배   (파랑-노랑 축으로 이동)
+#   적·녹색맹 모두 빨간 쪽 색은 더 노랗게, 초록 쪽 색은 더 푸르게 바뀐다.
+#   청색맹: 파랑 오차 -> 빨강 +1.0배, 초록 -0.7배   (빨강-초록 축으로 이동)
+# 한 채널은 올리고 다른 채널은 내려서 밝기 변화를 줄였다. 그래서 다음 단계인
+# preserve_details(원본 밝기 Y 유지, 색차 Cb·Cr만 사용)를 거쳐도 보정 효과가 남는다.
+# 행렬 M의 행 = 출력 채널(R, G, B), 열 = 오차 채널(R, G, B).
+_SHIFT_MATRICES = {
+    "protanopia": np.array([[0.7, 0.0, 0.0],
+                            [0.0, 0.0, 0.0],
+                            [-1.0, 0.0, 0.0]]),
+    "deuteranopia": np.array([[0.0, -0.5, 0.0],
+                              [0.0, 0.0, 0.0],
+                              [0.0, 0.7, 0.0]]),
+    "tritanopia": np.array([[0.0, 0.0, 1.0],
+                            [0.0, 0.0, -0.7],
+                            [0.0, 0.0, 0.0]]),
+}
+
+# simulate_colorblindness 와 같은 이름을 받도록 맞춘 별칭 표
+_CORRECTION_TYPE_ALIASES = {
+    "protanopia": "protanopia", "적색맹": "protanopia",
+    "deuteranopia": "deuteranopia", "녹색맹": "deuteranopia",
+    "tritanopia": "tritanopia", "청색맹": "tritanopia",
+}
+
+
+def correct_colors(original_data: np.ndarray, simulated_data: np.ndarray,
+                   colorblind_type: str) -> np.ndarray:
+    """구분하기 어려운 색 차이를 해당 유형이 인식할 수 있는 색 영역으로 옮깁니다.
+
+    원본과 시뮬레이션 이미지의 차이(색각 이상 사용자가 잃는 색 정보)를 구한 뒤,
+    그 차이를 해당 유형이 볼 수 있는 색 축으로 옮겨 원본에 더합니다(Daltonization).
 
     Args:
-        simulated_data (object): 시뮬레이션 또는 원본 이미지 데이터 객체.
-        colorblind_type (str): 보정 목표가 되는 색각 이상 종류 ('protanopia', 'deuteranopia', 'tritanopia').
+        original_data (numpy.ndarray): 원본 RGB 이미지. 모양 (H, W, 3), 값 0~255.
+        simulated_data (numpy.ndarray): ``simulate_colorblindness`` 의 결과.
+            ``original_data`` 와 모양이 같아야 합니다.
+        colorblind_type (str): 색각 이상 종류
+            ('protanopia', 'deuteranopia', 'tritanopia').
+            '적색맹', '녹색맹', '청색맹'도 허용하며 대소문자·앞뒤 공백은 무시합니다.
 
     Returns:
-        object: 색상 정보 구분이 개선되고 보정이 완료된 새 이미지 데이터 객체.
+        numpy.ndarray: 보정된 RGB 이미지. 모양 (H, W, 3), dtype uint8.
+        입력이 RGBA이면 앞 3채널만 사용합니다. 입력 배열은 수정하지 않습니다.
 
     Raises:
-        ValueError: 지원하지 않는 색각 이상 종류가 입력되었을 때 발생.
+        ValueError: 지원하지 않는 색각 이상 종류이거나, 두 이미지의 크기가
+            다르거나, 3채널 이상의 (H, W, C) 배열이 아닐 때 발생.
 
     Examples:
-        >>> corrected_img = correct_colors(sim_img, "protanopia")
-        >>> corrected_img is not None
-        True
+        >>> import numpy as np
+        >>> gray = np.full((1, 1, 3), 128, dtype=np.uint8)
+        >>> correct_colors(gray, gray, "protanopia").tolist()
+        [[[128, 128, 128]]]
     """
-    raise NotImplementedError
+    if not isinstance(colorblind_type, str):
+        raise ValueError("colorblind_type은 문자열이어야 합니다.")
+    cvd_type = _CORRECTION_TYPE_ALIASES.get(colorblind_type.strip().lower())
+    if cvd_type is None:
+        raise ValueError(
+            f"지원하지 않는 색각 이상 유형입니다: '{colorblind_type}'. "
+            "'protanopia'(적색맹), 'deuteranopia'(녹색맹), "
+            "'tritanopia'(청색맹) 중 하나를 입력하세요."
+        )
+
+    original = np.asarray(original_data)
+    simulated = np.asarray(simulated_data)
+
+    for arr in (original, simulated):
+        if arr.ndim != 3 or arr.shape[2] < 3:
+            raise ValueError("입력 이미지는 3채널 RGB 형식(H, W, 3)이어야 합니다.")
+
+    # RGBA 등은 simulate_colorblindness 와 같이 앞 3채널(RGB)만 사용
+    original = original[..., :3].astype(np.float64)
+    simulated = simulated[..., :3].astype(np.float64)
+
+    if original.shape != simulated.shape:
+        raise ValueError("원본과 시뮬레이션 이미지의 크기가 같아야 합니다.")
+
+    error = original - simulated                    # 잃어버린 색 정보
+    shifted = error @ _SHIFT_MATRICES[cvd_type].T   # 픽셀마다 M @ error
+    result = original + shifted
+
+    return np.clip(np.rint(result), 0, 255).astype(np.uint8)
