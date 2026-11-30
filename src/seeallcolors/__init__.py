@@ -1,5 +1,5 @@
 """seeallcolors: color vision deficiency simulation and color enhancement."""
 
-from .core import simulate_colorblindness
+from .core import simulate_colorblindness, correct_colors
 
-__all__ = ["simulate_colorblindness"]
+__all__ = ["simulate_colorblindness", "correct_colors"]
