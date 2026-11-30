@@ -1,5 +1,6 @@
 import numpy as np
 import pytest
+<<<<<<< HEAD
 from PIL import Image
 from seeallcolors import simulate_colorblindness
 
@@ -34,3 +35,16 @@ def test_simulate_colorblindness_invalid_type():
     dummy_img = np.zeros((10, 10, 3), dtype=np.uint8)
     with pytest.raises(ValueError):
         simulate_colorblindness(dummy_img, "잘못된유형")
+=======
+from seeallcolors import simulate_colorblindness
+
+
+def test_simulate_colorblindness_import():
+    assert callable(simulate_colorblindness)
+
+
+def test_simulate_colorblindness_not_implemented_yet():
+    dummy_img = np.zeros((10, 10, 3), dtype=np.uint8)
+    with pytest.raises((ValueError, NotImplementedError)):
+        simulate_colorblindness(dummy_img, "protanopia")
+>>>>>>> origin/main
