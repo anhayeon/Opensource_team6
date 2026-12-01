@@ -1,5 +1,3 @@
-feat/preserve-details-ycbcr
-
 import numpy as np
 import pytest
 from PIL import Image
