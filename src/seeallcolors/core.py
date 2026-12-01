@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -151,20 +152,30 @@ def save_corrected_image(image_data: object, output_path: str) -> bool:
     """색상 보정이 끝난 최종 이미지 데이터를 지정한 파일 경로에 저장합니다.
 
     Args:
-        image_data (object): 저장할 최종 이미지 데이터.
+        image_data (object): 저장할 최종 이미지 데이터 (H x W x 3 RGB NumPy 배열).
         output_path (str): 저장할 파일 경로 및 파일명 (예: 'result.png').
 
     Returns:
         bool: 파일 저장 성공 여부 (성공 시 True).
 
     Raises:
+        ValueError: 지원하지 않는 파일 형식(PNG, JPG 외)일 때 발생.
         PermissionError: 저장 경로에 쓰기 권한이 없을 때 발생.
 
     Examples:
         >>> save_corrected_image(final_data, "output.png")
         True
     """
-    raise NotImplementedError
+    path = Path(output_path)
+    if path.suffix.lower() not in {".png", ".jpg", ".jpeg"}:
+        raise ValueError(f"지원하지 않는 파일 형식입니다: {path.suffix}")
+
+    array = np.asarray(image_data)
+    if array.dtype != np.uint8:
+        array = np.clip(array, 0, 255).astype(np.uint8)
+
+    Image.fromarray(array).save(path)
+    return True
 
 
 import numpy as np
