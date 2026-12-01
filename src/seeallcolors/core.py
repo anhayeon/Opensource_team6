@@ -1,5 +1,7 @@
+import os
+
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageOps, UnidentifiedImageError
 
 
 def simulate_colorblindness(image_data: object, colorblind_type: str) -> object:
@@ -123,7 +125,26 @@ def load_image(image_path: str):
         >>> img is not None
         True
     """
-    raise NotImplementedError
+    # 1. 파일이 실제로 있는지 확인
+    if not os.path.isfile(image_path):
+        raise FileNotFoundError(f"이미지 파일을 찾을 수 없습니다: {image_path}")
+
+    # 2. 확장자 검사 (대소문자 구분 없이 .jpg, .jpeg, .png만 허용)
+    ext = os.path.splitext(image_path)[1].lower()
+    if ext not in (".jpg", ".jpeg", ".png"):
+        raise ValueError(f"지원하지 않는 파일 형식입니다: {ext} (JPG, PNG만 가능)")
+
+    # 3. Pillow로 열기 (확장자만 png/jpg이고 내용이 이미지가 아니면 ValueError)
+    try:
+        img = Image.open(image_path)
+    except UnidentifiedImageError:
+        raise ValueError(f"이미지 파일을 읽을 수 없습니다: {image_path}")
+
+    with img:
+        # 4. 휴대폰 사진의 회전 정보(EXIF)를 반영해 똑바로 세우기
+        img = ImageOps.exif_transpose(img)
+        # 5. RGB로 통일한 뒤 NumPy 배열(H, W, 3), uint8로 변환
+        return np.array(img.convert("RGB"), dtype=np.uint8)
 
 
 def save_corrected_image(image_data: object, output_path: str) -> bool:
